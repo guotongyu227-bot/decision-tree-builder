@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Decision Tree Builder</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #0d0f14;
+  --surface: #161920;
+  --surface2: #1e2230;
+  --border: #2a2f42;
+  --border-hover: #4a5070;
+  --text: #e4e8f5;
+  --text-muted: #5a6080;
+  --yes: #3dd68c;
+  --no: #ff6b6b;
+  --node-bg: #1a1f2e;
+  --node-border: #2e354d;
+  --accent: #7c8fff;
+  --sans: 'Syne', sans-serif;
+  --mono: 'JetBrains Mono', monospace;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Toolbar */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.toolbar h1 {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--accent);
+  font-family: var(--mono);
+  letter-spacing: 0.05em;
+  margin-right: 8px;
+}
+
+.sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+
+button {
+  font-family: var(--sans);
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 6px 14px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+button:hover { border-color: var(--border-hover); color: #fff; }
+button.danger { border-color: #ff4444; color: #ff6b6b; }
+button.danger:hover { background: #2a1010; }
+
+.spacer { flex: 1; }
+
+/* Canvas area */
+.canvas-wrap {
+  flex: 1;
+  overflow: auto;
+  position: relative;
+  cursor: grab;
+}
+.canvas-wrap.panning { cursor: grabbing; }
+
+#canvas {
+  position: relative;
+  min-width: 2000px;
+  min-height: 1400px;
+}
+
+svg#lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* Nodes */
+.node {
+  position: absolute;
+  width: 200px;
+  background: var(--node-bg);
+  border: 1.5px solid var(--node-border);
+  border-radius: 10px;
+  padding: 12px 14px 10px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  user-select: none;
+}
+.node:hover { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(124,143,255,0.08); }
+.node.selected { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(124,143,255,0.15); }
+.node.root { border-color: #7c8fff88; }
+
+.node-label {
+  font-size: 0.65rem;
+  font-family: var(--mono);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: 6px;
+}
+
+.node-text {
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--text);
+  word-break: break-word;
+  min-height: 1.4em;
+  outline: none;
+  border-radius: 4px;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  cursor: text;
+}
+.node-text:focus {
+  background: var(--surface2);
+  color: #fff;
+}
+.node-text:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.node-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.add-btn {
+  flex: 1;
+  font-size: 0.68rem;
+  padding: 4px 6px;
+  border-radius: 4px;
+  border: 1px solid;
+  background: transparent;
+  cursor: pointer;
+  font-family: var(--mono);
+  font-weight: 400;
+  transition: all 0.15s;
+}
+.add-yes { border-color: var(--yes); color: var(--yes); }
+.add-yes:hover { background: rgba(61,214,140,0.1); }
+.add-no  { border-color: var(--no);  color: var(--no);  }
+.add-no:hover  { background: rgba(255,107,107,0.1); }
+.del-btn {
+  font-size: 0.68rem;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-family: var(--mono);
+  transition: all 0.15s;
+}
+.del-btn:hover { border-color: var(--no); color: var(--no); }
+
+/* Connection lines */
+.line-yes { stroke: var(--yes); }
+.line-no  { stroke: var(--no); }
+line { stroke-width: 1.5; opacity: 0.6; }
+
+.line-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  fill: var(--text-muted);
+}
+
+/* Empty state */
+.empty-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  pointer-events: none;
+}
+.empty-state h2 { font-size: 1rem; color: var(--text-muted); font-weight: 500; }
+.empty-state p  { font-size: 0.8rem; color: #3a4060; font-family: var(--mono); }
+.empty-state.hidden { display: none; }
+
+/* Toast */
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(60px);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-family: var(--mono);
+  padding: 8px 20px;
+  border-radius: 6px;
+  transition: transform 0.25s ease;
+  z-index: 100;
+  pointer-events: none;
+}
+.toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <h1>decision-tree-builder</h1>
+  <div class="sep"></div>
+  <button onclick="addRoot()">＋ Add root</button>
+  <button onclick="clearAll()" class="danger">Clear all</button>
+  <div class="sep"></div>
+  <button onclick="exportJSON()">Export JSON</button>
+  <button onclick="importJSON()">Import JSON</button>
+  <div class="sep"></div>
+  <button onclick="exportPNG()">Export PNG</button>
+  <div class="spacer"></div>
+  <button onclick="fitView()" style="color:var(--text-muted)">Fit view</button>
+</div>
+
+<div class="canvas-wrap" id="canvas-wrap">
+  <div id="canvas">
+    <svg id="lines"></svg>
+    <div class="empty-state" id="empty-state">
+      <h2>Your tree is empty</h2>
+      <p>Click "＋ Add root" to start building</p>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let nodes = {};   // id -> { id, text, x, y, parent, branch, yes, no }
+let nextId = 1;
+const NODE_W = 200, NODE_H_EST = 110, GAP_X = 80, GAP_Y = 60;
+
+// ── Drag to pan ──────────────────────────────────────────────
+const wrap = document.getElementById('canvas-wrap');
+let panning = false, panStart = {};
+wrap.addEventListener('mousedown', e => {
+  if (e.target !== wrap && e.target !== document.getElementById('canvas') && e.target.tagName !== 'svg') return;
+  panning = true;
+  panStart = { x: e.clientX + wrap.scrollLeft, y: e.clientY + wrap.scrollTop };
+  wrap.classList.add('panning');
+});
+window.addEventListener('mousemove', e => {
+  if (!panning) return;
+  wrap.scrollLeft = panStart.x - e.clientX;
+  wrap.scrollTop  = panStart.y - e.clientY;
+});
+window.addEventListener('mouseup', () => { panning = false; wrap.classList.remove('panning'); });
+
+// ── Node drag ────────────────────────────────────────────────
+let dragging = null, dragOff = {};
+function startDrag(e, id) {
+  if (e.target.classList.contains('node-text') || e.target.classList.contains('add-btn') || e.target.classList.contains('del-btn')) return;
+  e.preventDefault();
+  dragging = id;
+  const el = document.getElementById('n' + id);
+  const rect = el.getBoundingClientRect();
+  dragOff = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+}
+window.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  const n = nodes[dragging];
+  const canvasRect = document.getElementById('canvas').getBoundingClientRect();
+  n.x = e.clientX - canvasRect.left - dragOff.x + wrap.scrollLeft;
+  n.y = e.clientY - canvasRect.top  - dragOff.y + wrap.scrollTop;
+  positionNode(dragging);
+  drawLines();
+});
+window.addEventListener('mouseup', () => { dragging = null; });
+
+// ── Create/render ────────────────────────────────────────────
+function createNode(text, x, y, parent, branch) {
+  const id = nextId++;
+  nodes[id] = { id, text: text || '', x, y, parent: parent || null, branch: branch || null, yes: null, no: null };
+  if (parent) nodes[parent][branch] = id;
+  renderNode(id);
+  drawLines();
+  checkEmpty();
+  return id;
+}
+
+function renderNode(id) {
+  const n = nodes[id];
+  let el = document.getElementById('n' + id);
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'n' + id;
+    el.className = 'node' + (n.parent === null ? ' root' : '');
+    el.innerHTML = `
+      <div class="node-label">${n.parent === null ? 'ROOT' : (n.branch === 'yes' ? '✓ YES branch' : '✗ NO branch')}</div>
+      <div class="node-text" contenteditable="true" data-placeholder="Type your question…" spellcheck="false"></div>
+      <div class="node-actions">
+        <button class="add-btn add-yes" onclick="addChild(${id},'yes')">＋ Yes</button>
+        <button class="add-btn add-no"  onclick="addChild(${id},'no')">＋ No</button>
+        <button class="del-btn" onclick="deleteNode(${id})">✕</button>
+      </div>`;
+    el.addEventListener('mousedown', e => startDrag(e, id));
+    const textEl = el.querySelector('.node-text');
+    textEl.addEventListener('input', () => { nodes[id].text = textEl.innerText; });
+    document.getElementById('canvas').appendChild(el);
+  }
+  const textEl = el.querySelector('.node-text');
+  if (textEl.innerText !== n.text) textEl.innerText = n.text;
+  positionNode(id);
+}
+
+function positionNode(id) {
+  const n = nodes[id];
+  const el = document.getElementById('n' + id);
+  if (el) { el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; }
+}
+
+function addRoot() {
+  if (Object.keys(nodes).some(id => nodes[id].parent === null)) {
+    toast('A root node already exists'); return;
+  }
+  createNode('What is your question?', 900, 60, null, null);
+}
+
+function addChild(parentId, branch) {
+  const p = nodes[parentId];
+  if (p[branch]) { toast(`${branch.toUpperCase()} branch already exists`); return; }
+  const offX = branch === 'yes' ? -(NODE_W + GAP_X) : GAP_X + NODE_W;
+  const x = p.x + offX / 2 + (branch === 'yes' ? -NODE_W/2 : NODE_W/2);
+  const y = p.y + NODE_H_EST + GAP_Y;
+  createNode('', x, y, parentId, branch);
+}
+
+function deleteNode(id) {
+  const n = nodes[id];
+  // Remove children recursively
+  if (n.yes) deleteNode(n.yes);
+  if (n.no)  deleteNode(n.no);
+  // Unlink from parent
+  if (n.parent && nodes[n.parent]) nodes[n.parent][n.branch] = null;
+  // Remove DOM
+  const el = document.getElementById('n' + id);
+  if (el) el.remove();
+  delete nodes[id];
+  drawLines();
+  checkEmpty();
+}
+
+function clearAll() {
+  if (!Object.keys(nodes).length) return;
+  if (!confirm('Clear the entire tree?')) return;
+  Object.keys(nodes).forEach(id => {
+    const el = document.getElementById('n' + id);
+    if (el) el.remove();
+  });
+  nodes = {}; nextId = 1;
+  drawLines(); checkEmpty();
+}
+
+// ── Lines ────────────────────────────────────────────────────
+function drawLines() {
+  const svg = document.getElementById('lines');
+  svg.innerHTML = '';
+  Object.values(nodes).forEach(n => {
+    ['yes','no'].forEach(branch => {
+      if (!n[branch]) return;
+      const child = nodes[n[branch]];
+      const x1 = n.x + NODE_W / 2, y1 = n.y + 90;
+      const x2 = child.x + NODE_W / 2, y2 = child.y;
+      const mx = (x1 + x2) / 2;
+      const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+      path.setAttribute('d', `M${x1},${y1} C${x1},${y1+40} ${x2},${y2-40} ${x2},${y2}`);
+      path.setAttribute('fill','none');
+      path.setAttribute('stroke', branch === 'yes' ? 'var(--yes)' : 'var(--no)');
+      path.setAttribute('stroke-width','1.5');
+      path.setAttribute('opacity','0.5');
+      svg.appendChild(path);
+      // Label
+      const txt = document.createElementNS('http://www.w3.org/2000/svg','text');
+      txt.setAttribute('x', mx); txt.setAttribute('y', (y1+y2)/2);
+      txt.setAttribute('text-anchor','middle');
+      txt.setAttribute('class','line-label');
+      txt.setAttribute('fill', branch === 'yes' ? 'var(--yes)' : 'var(--no)');
+      txt.textContent = branch.toUpperCase();
+      svg.appendChild(txt);
+    });
+  });
+}
+
+// ── Fit view ─────────────────────────────────────────────────
+function fitView() {
+  const ids = Object.keys(nodes);
+  if (!ids.length) return;
+  let minX = Infinity, minY = Infinity;
+  ids.forEach(id => { minX = Math.min(minX, nodes[id].x); minY = Math.min(minY, nodes[id].y); });
+  wrap.scrollLeft = Math.max(0, minX - 80);
+  wrap.scrollTop  = Math.max(0, minY - 60);
+}
+
+// ── Export / Import ──────────────────────────────────────────
+function exportJSON() {
+  if (!Object.keys(nodes).length) { toast('Nothing to export'); return; }
+  const data = JSON.stringify({ nodes, nextId }, null, 2);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+  a.download = 'decision-tree.json';
+  a.click();
+  toast('Exported JSON');
+}
+
+function importJSON() {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = '.json';
+  input.onchange = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        const data = JSON.parse(ev.target.result);
+        clearAll();
+        nodes = data.nodes;
+        nextId = data.nextId;
+        Object.keys(nodes).forEach(id => renderNode(Number(id)));
+        drawLines(); checkEmpty(); fitView();
+        toast('Tree loaded!');
+      } catch { toast('Invalid JSON file'); }
+    };
+    reader.readAsText(file);
+  };
+  input.click();
+}
+
+function exportPNG() {
+  toast('Preparing PNG…');
+  const ids = Object.keys(nodes);
+  if (!ids.length) { toast('Nothing to export'); return; }
+  // Simple approach: screenshot visible canvas
+  import('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js')
+    .catch(() => {
+      // Fallback: just notify
+      toast('PNG export: use browser screenshot (html2canvas unavailable)');
+    });
+  // Use html2canvas if available
+  if (window.html2canvas) {
+    html2canvas(document.getElementById('canvas')).then(c => {
+      const a = document.createElement('a');
+      a.href = c.toDataURL(); a.download = 'decision-tree.png'; a.click();
+    });
+  } else {
+    // Load dynamically
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+    s.onload = () => {
+      html2canvas(document.getElementById('canvas'), { backgroundColor: '#0d0f14' }).then(c => {
+        const a = document.createElement('a');
+        a.href = c.toDataURL(); a.download = 'decision-tree.png'; a.click();
+        toast('PNG downloaded!');
+      });
+    };
+    document.head.appendChild(s);
+  }
+}
+
+// ── Helpers ──────────────────────────────────────────────────
+function checkEmpty() {
+  document.getElementById('empty-state').classList.toggle('hidden', Object.keys(nodes).length > 0);
+}
+
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+// Init
+checkEmpty();
+</script>
+</body>
+</html>
