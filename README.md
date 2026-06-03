@@ -6,7 +6,7 @@
 ![Status](https://img.shields.io/badge/status-active-brightgreen)
 ![Made with](https://img.shields.io/badge/made%20with-vanilla%20JS-yellow)
 
----
+----
 
 ## ✨ Features
 
