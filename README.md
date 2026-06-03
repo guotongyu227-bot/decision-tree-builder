@@ -27,7 +27,8 @@
 
 ## 📸 Screenshot
 
-> *(Add a screenshot here after your first build)*
+> <img width="1920" height="910" alt="image" src="https://github.com/user-attachments/assets/8bc07a8f-b96b-4833-9118-b28264bb8512" />
+
 
 ---
 
